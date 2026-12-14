@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree
+import re
 
 import bjob
 import bsub
@@ -51,6 +52,7 @@ class SingleRun(object):
       self.__dstin_path = None
     self.__conf_path = runinfo['conf']
     self.__data_path = runinfo['data']
+    self.__book_path = re.sub(r"\.dat(.*)", r"_bookmark.dat", runinfo['data'].replace("/run", "/bookmark/run"))
     self.__root_path = runinfo['root']
     # self.__prefetch_path = None
     self.__unpack_path = None
@@ -97,10 +99,32 @@ class SingleRun(object):
   def access_data_stream(self):
     ''' Access using "head" command for data staging. '''
     if (self.__stage_status == 'STAGED' or
-        self.__staging_process is not None):
+        self.__staging_process is not None or
+        self.is_staged()):
       return
     cmd = f'head {self.__data_path}'
-    print(cmd)
+    print(f"{cmd}")
+    try:
+      self.__staging_process = subprocess.Popen(shlex.split(cmd),
+                                                stdout=subprocess.DEVNULL,
+                                                stderr=subprocess.DEVNULL
+                                                # check=True
+                                          )
+      self.__dump_log('pid[stage]', self.__staging_process.pid)
+      self.__dump_log(None, '_'*80)
+    except subprocess.CalledProcessError as e :
+      logger.error(f'command "{e.cmd}" returned error code ({e.returncode})')
+      logger.error(proc.stderr)
+
+  #____________________________________________________________________________
+  def access_bookmark_stream(self):
+    ''' Access using "head" command for data staging. '''
+    if (self.__stage_status == 'STAGED' or
+        self.__staging_process is not None or
+        self.is_staged_bookmark()):
+      return
+    cmd = f'head {self.__book_path}'
+    print(f"{cmd}")
     try:
       self.__staging_process = subprocess.Popen(shlex.split(cmd),
                                                 stdout=subprocess.DEVNULL,
@@ -214,6 +238,11 @@ class SingleRun(object):
     return self.__data_path
 
   #____________________________________________________________________________
+  def get_book_path(self):
+    ''' Get bookmark path. '''
+    return self.__book_path
+
+  #____________________________________________________________________________
   def get_elapsed_time(self):
     ''' Get elapsed time. '''
     # self.update_status()
@@ -302,6 +331,28 @@ class SingleRun(object):
     if self.__stage_status == 'STAGED':
       return True
     cmd = f'ghils {self.__data_path}'
+    proc = None
+    try:
+      proc = subprocess.run(shlex.split(cmd),
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE,
+                            check=True)
+    except subprocess.CalledProcessError as e:
+      logger.error(e)
+      return False
+    buf = proc.stdout.decode().split()[0]
+    return buf in ('G', 'B', 'BP')
+
+  #____________________________________________________________________________
+  def is_staged_bookmark(self):
+    ''' Is staged. '''
+    if self.__is_dst:
+      return True
+    if self.__stage_status == 'STAGED':
+      return True
+    if "Users" in self.__book_path:
+      return True
+    cmd = f'ghils {self.__book_path}'
     proc = None
     try:
       proc = subprocess.run(shlex.split(cmd),
@@ -669,7 +720,10 @@ class SingleRun(object):
     ''' Update staging status. '''
     if self.__stage_status != 'STAGED':
       if self.is_staged():
-        self.__stage_status = 'STAGED'
+        if self.is_staged_bookmark():
+          self.__stage_status = 'STAGED'
+        else:
+          self.__stage_status = 'PURGED'
       else:
         self.__stage_status = 'PURGED'
 

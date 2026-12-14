@@ -107,6 +107,7 @@ class RunManager(metaclass=classimpl.Singleton):
       self.__is_done.append(0)
       if not run_job.is_staged():
         self.__stage_list.append(run_job.get_data_path())
+        self.__stage_list.append(run_job.get_book_path())
     self.__is_ready = True
 
   #____________________________________________________________________________
@@ -195,6 +196,7 @@ class RunManager(metaclass=classimpl.Singleton):
       elif status == 'PURGED':
         if len(self.__stage_list) <= HSTAGE_NMIN:
           run_job.access_data_stream()
+          run_job.access_bookmark_stream()
       elif status == 'STAGED':
         run_job.execute()
       elif status == 'BJOB-RUNNING':
