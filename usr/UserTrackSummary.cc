@@ -1117,7 +1117,7 @@ ProcessingNormal()
       nbgop++;
     } else if (event.pid[ic]==CFTParticle::kHYPS) {
       event.trnoCFT_hyps.push_back(ic);
-      event.trnohyps_CFTmatch.push_back(ic);
+      event.trnohyps_CFTmatch.push_back(ih);
       nhyps++;
     }
     event.pid_CATCH.push_back(event.pid[ic]);
